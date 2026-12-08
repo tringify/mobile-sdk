@@ -77,6 +77,8 @@ export interface StoredSession {
   id: string;
   token: string;
   expires_at?: string;
+  /** The country the session was created with. */
+  country?: string;
 }
 
 export type EventType =

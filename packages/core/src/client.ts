@@ -43,6 +43,12 @@ export interface ClientOptions {
   /** Sent as `?language=` on every call when set. */
   language?: string;
   /**
+   * The shopper's country (two-letter code), sent as `?country=` on every
+   * call. The country a session was created with is used when this is not
+   * set; catalog reads need one or the other.
+   */
+  country?: string;
+  /**
    * Merged into every `createSession` call: country, consent, and for a
    * mobile app `surface: "mobile_app"` with `app`.
    */
@@ -103,6 +109,7 @@ export class TringifyShopClient {
   private readonly storageKey: string;
   private readonly onSessionChange?: (session: StoredSession | null) => void;
   private language?: string;
+  private country?: string;
   private sessionDefaults?: SessionInput;
   private current?: StoredSession | null;
   private loading?: Promise<StoredSession | null>;
@@ -120,6 +127,7 @@ export class TringifyShopClient {
     if (!fetchImpl) throw new Error("No fetch implementation: pass options.fetch");
     this.fetchImpl = fetchImpl;
     this.language = options.language;
+    this.country = options.country;
     this.sessionDefaults = options.sessionDefaults;
     this.storageKey = options.storageKey ?? `tringify.shop.session:${this.storeDomain}`;
     this.onSessionChange = options.onSessionChange;
@@ -127,6 +135,11 @@ export class TringifyShopClient {
 
   setLanguage(language: string | undefined): void {
     this.language = language;
+  }
+
+  /** Changes the country sent on every call (undefined: the session's). */
+  setCountry(country: string | undefined): void {
+    this.country = country;
   }
 
   setSessionDefaults(defaults: SessionInput): void {
@@ -139,6 +152,10 @@ export class TringifyShopClient {
     const params: string[] = [];
     const query = { ...(options.query ?? {}) };
     if (this.language && query.language === undefined) query.language = this.language;
+    if (query.country === undefined) {
+      const country = this.country ?? (await this.getStoredSession())?.country;
+      if (country) query.country = country;
+    }
     for (const [key, value] of Object.entries(query)) {
       if (value === undefined || value === null || value === "") continue;
       params.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
@@ -232,7 +249,7 @@ export class TringifyShopClient {
     const response = await this.request<SessionResponse>("POST", "/sessions", { body, session: false });
     this.pendingLanding = undefined;
     const s = response.session;
-    await this.storeSession({ id: s.id, token: s.token, expires_at: s.expires_at });
+    await this.storeSession({ id: s.id, token: s.token, expires_at: s.expires_at, country: body.country });
     return response;
   }
 

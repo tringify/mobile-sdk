@@ -63,6 +63,12 @@ try {
   productId = Number(product.id);
   const variants = Array.isArray(product.variants) ? product.variants : [];
   variantId = Number(variants[0]?.id ?? product.default_variant_id ?? product.variant_id) || undefined;
+  if (!variantId && product.slug) {
+    // Listings carry no variants; the product read does.
+    const detail = await client.request("GET", `/products/${encodeURIComponent(product.slug)}`);
+    const full = detail.product ?? detail;
+    variantId = Number(full.variants?.find((v) => v.available_for_sale)?.id ?? full.variants?.[0]?.id) || undefined;
+  }
   if (typeof product.absolute_url === "string") productURL = product.absolute_url;
   step("product", { id: productId, variant_id: variantId ?? null, title: product.title, url: productURL });
 
