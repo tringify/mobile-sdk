@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "tringify-mobile-android"
 include(":tringify-mobile")
+include(":tringify-checkout-kit")

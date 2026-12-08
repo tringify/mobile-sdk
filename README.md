@@ -8,7 +8,7 @@ Build a native shopping app on a Tringify store with the
 - deep links: the UTM tags and click IDs of the link that opened the app go to the store,
 - browsing events, each returned with the `event_id` the store recorded,
 - cart, wishlist and customer accounts,
-- the hand-off to hosted checkout (`checkout_url`), opened in an in-app browser,
+- the hand-off to hosted checkout (`checkout_url`), in a native sheet (Checkout Kit) or an in-app browser,
 - app surfaces (an installed app's customiser or product add-on) in a WebView.
 
 | Folder | What it is |
@@ -17,6 +17,8 @@ Build a native shopping app on a Tringify store with the
 | `packages/react-native` | `@tringify/mobile-sdk-react-native`: AsyncStorage sessions, AppState flushing, deep link listening, `SurfaceWebView`. |
 | `ios` | `TringifyMobile`, a Swift package for a native iOS app. |
 | `android` | `com.tringify.mobile`, a Kotlin library for a native Android app. |
+| `packages/checkout-kit-react-native` | `@tringify/checkout-kit-react-native`: Checkout Kit for React Native (native modules for iOS and Android). |
+| `ios` (`TringifyCheckoutKit`), `android/tringify-checkout-kit` | Checkout Kit: hosted checkout in a native sheet. See [Checkout Kit](#checkout-kit). |
 | `examples/node-smoke.mjs` | Runs a session, events, cart and checkout against a test store from Node. |
 
 The packages are not published to a registry yet. Add them from this
@@ -157,6 +159,214 @@ App surfaces: `SurfaceBridge(client, listener).attach(webView)` adds the
 `TringifySurface` JavaScript interface the surface host posts to; load the URL
 from `client.createSurfaceLaunch(…)`.
 
+## Checkout Kit
+
+Checkout Kit shows hosted checkout in a native sheet instead of an in-app
+browser: a large sheet with a grabber, a title and a close button on iOS, a
+full-height bottom sheet on Android. The page in the sheet tells the app what
+happens (loaded, completed, error), the app never runs script in it, and
+payment details stay in the page.
+
+| Platform | What to add |
+| --- | --- |
+| iOS | The `TringifyCheckoutKit` product of the Swift package in `ios/` (iOS 15+). With CocoaPods: `pod 'TringifyCheckoutKit', :path => '<clone>'` (`TringifyCheckoutKit.podspec` is at the repository root). |
+| Android | The `android/tringify-checkout-kit` module (minimum SDK 24): `include(":tringify-checkout-kit")` and `implementation(project(":tringify-checkout-kit"))`. |
+| React Native | `packages/checkout-kit-react-native` (`@tringify/checkout-kit-react-native`), installed from a clone like the other packages. iOS also needs the `TringifyCheckoutKit` pod line above in the Podfile, then `pod install`; Android compiles the module's sources from the clone. |
+
+### iOS
+
+```swift
+import TringifyCheckoutKit
+
+let checkout = try await client.checkout()               // TringifyMobile, or your own POST /cart/checkout
+let url = URL(string: checkout.checkoutURL!)!
+
+let sheet = TringifyCheckoutSheet(checkoutURL: url, configuration: .init(tintColor: .systemIndigo))
+sheet.onCompleted = { order in showThankYou(order.orderNumber, order.total, order.currency) }
+sheet.onCancelled = { /* closed before paying */ }
+sheet.onError = { error in if !error.isRecoverable { showRetry(error) } }
+sheet.present(from: self)
+```
+
+Or `TringifyCheckoutKit.present(checkoutURL:from:configuration:delegate:onEvent:)`
+with a `TringifyCheckoutDelegate`. In SwiftUI:
+
+```swift
+Button("Checkout") { showCheckout = true }
+    .tringifyCheckoutSheet(isPresented: $showCheckout, checkoutURL: checkoutURL) { event in
+        if case .completed(let order) = event { lastOrder = order }
+    }
+```
+
+### Android
+
+```kotlin
+TringifyCheckoutKit.present(activity, checkoutUrl, TringifyCheckoutConfiguration(accentColor = 0xFF4F46E5.toInt()),
+    object : CheckoutListener {
+        override fun onCompleted(event: CheckoutCompletedEvent) = showThankYou(event.orderNumber, event.total, event.currency)
+        override fun onCancelled() { /* closed before paying */ }
+        override fun onError(error: CheckoutError) { if (!error.isRecoverable) showRetry(error) }
+    })
+```
+
+Use it on the main thread. `TringifyCheckoutSheet(activity, url, configuration)`
+with `listener`, `onEvent`, `show()` and `dismiss()` is the same thing in
+parts. The sheet is a plain View API (a `BottomSheetDialog`); there is no
+Compose helper, so Compose apps do not get Compose pulled into the module and
+apps without Compose do not carry it. From Compose, show it from a click
+handler:
+
+```kotlin
+val activity = LocalContext.current as Activity
+Button(onClick = { TringifyCheckoutKit.present(activity, checkoutUrl, listener = listener) }) { Text("Checkout") }
+```
+
+### React Native
+
+```ts
+import { addEventListener, preload, presentCheckout, presentSignedInCheckout } from "@tringify/checkout-kit-react-native";
+
+const completed = addEventListener("completed", ({ orderId, orderNumber, total, currency }) => showThankYou(orderNumber));
+const cancelled = addEventListener("cancelled", () => {});
+const failed = addEventListener("error", ({ code, recoverable }) => { if (!recoverable) showRetry(code); });
+
+// POST /cart/checkout, then the sheet with its checkout_url:
+const session = await presentCheckout(client, { email: "shopper@example.com" }, { tintColor: "#4F46E5" });
+
+// later: completed.remove(); cancelled.remove(); failed.remove();
+```
+
+`present(url, options)`, `preload(url)`, `invalidate()`, `dismiss()` and
+`addEventListener("loaded" | "completed" | "cancelled" | "error" | "pixel", listener)`
+(returning `{ remove() }`) work with any checkout URL. The native modules are
+`ios/` (Swift, `TringifyCheckoutKitReactNative.podspec`) and `android/`
+(Kotlin); they need a rebuild of the app after installing.
+
+### Preloading
+
+Load the checkout before the shopper taps the button, for example when the
+cart opens:
+
+| | iOS | Android | React Native |
+| --- | --- | --- | --- |
+| Preload | `TringifyCheckoutKit.preload(checkoutURL:)` | `TringifyCheckoutKit.preload(context, url)` | `preload(url)` |
+| Drop it | `TringifyCheckoutKit.invalidate()` | `TringifyCheckoutKit.invalidate()` | `invalidate()` |
+
+Presenting the same URL shows the loaded page at once. A different URL, a
+preload older than `preloadLifetime` (5 minutes by default), one whose load
+failed or one that already completed is discarded and loaded again. Drop the
+preload when the cart changes. On Android the hidden WebView lives on the
+application context; it moves to the sheet's Activity when shown and is
+destroyed when it expires, on `invalidate()`, when the system is short of
+memory, when the sheet closes and when the Activity is destroyed.
+
+### Signed-in checkout
+
+For a shopper who signed in with the SDK (`/customer/sign-in`), open the
+checkout signed in: create the checkout session, then
+`POST /checkout-sessions/{id}/sign-in-link` and present its one-time `url`
+instead of `checkout_url`. In React Native, `presentSignedInCheckout(client,
+checkoutSessionId)` does both. The link works once; do not preload it.
+
+### Styling
+
+| Setting | iOS (`TringifyCheckoutConfiguration`) | Android (`TringifyCheckoutConfiguration`) | React Native (`present` options) |
+| --- | --- | --- | --- |
+| Light / dark / system | `colorScheme: .light / .dark / .automatic` (`overrideUserInterfaceStyle`) | `colorScheme = LIGHT / DARK / SYSTEM` | `colorScheme: "light" / "dark" / "automatic"` |
+| Accent | `tintColor` | `accentColor` | `tintColor: "#RRGGBB"` |
+| Title | `title` (default "Checkout") | `title` | `title` |
+| Ask before closing | `confirmDismiss` (default true) | `confirmDismiss` | `confirmDismiss` |
+| "Leave checkout?" text | `leaveConfirmation` | `leaveConfirmation` | `leaveConfirmation` |
+| Preload lifetime | `preloadLifetime` (seconds) | `preloadLifetimeMillis` | `preloadLifetime` (seconds) |
+| Gateway hosts | `gatewayHosts`, `threeDSHostsAreGateways` | `gatewayHosts`, `threeDSHostsAreGateways` | `gatewayHosts`, `threeDSHostsAreGateways` |
+
+The page follows the color scheme through `prefers-color-scheme`. The store's
+own checkout branding stays; in the sheet, the checkout's back-to-cart link is
+hidden (the sheet has its own close button). "Leave checkout?" is asked only
+while a checkout, payment link or payment status page shows (or a payment
+window is open) and the order is not placed.
+
+### Callbacks
+
+| Event | iOS | Android | React Native |
+| --- | --- | --- | --- |
+| A payment page loaded: `checkout`, `payment_status`, `confirmation`, `order_status` or `payment_link` | `onLoaded(page)` | `onLoaded(page)` | `"loaded"` `{ page }` |
+| The order was placed (once per order) | `onCompleted(CheckoutCompletedEvent)`: `orderID`, `orderNumber`, `total` (`Decimal`), `currency` | `onCompleted(CheckoutCompletedEvent)`: `total` is a `BigDecimal` | `"completed"` `{ orderId, orderNumber, total, currency }` (`total` a decimal string) |
+| Closed before the order was placed | `onCancelled()` | `onCancelled()` | `"cancelled"` |
+| Something failed | `onError(CheckoutError)` | `onError(CheckoutError)` | `"error"` `{ code, status, message, recoverable, url }` |
+| An analytics event the page's pixels received | `onPixelEvent(type, eventID)` | `onPixelEvent(type, eventId)` | `"pixel"` `{ type, eventId }` |
+
+Errors: `expired` (`checkout_expired`: create a new checkout session),
+`pageError(code, status)` (`page_error`, an HTTP status of 400 or more, also
+for the hand-off URL), `network` (`network_error`: offline, DNS, TLS) and
+`appNotInstalled(url)` (`app_not_installed`). Only `appNotInstalled` is
+recoverable: checkout stays open and the shopper can choose another way to pay.
+iOS also has `TringifyCheckoutDelegate` and `onEvent`; Android has `onEvent`.
+
+The sheet stays on the confirmation page after `completed`, so the shopper sees
+it; close it yourself if you prefer (`dismiss()`). A dismissal after
+`completed` reports no `cancelled`. Send `pixel`'s `eventID` with the same
+event to other analytics SDKs to count it once (see "Events and
+deduplication").
+
+### UPI, 3-D Secure and app switching
+
+- Pages on the checkout's origin and on payment gateways (`*.razorpay.com`,
+  `*.stripe.com`, `*.paypal.com`, `*.phonepe.com`, `*.paytm.in`,
+  `*.cashfree.com`, `*.payu.in`, `*.checkout.com`, 3-D Secure / ACS hosts and
+  a few more; see `gatewayHosts`) load in the sheet.
+- Every other main-frame https page also stays in the sheet, because bank
+  3-D Secure pages are on hosts nobody can list in advance. The exception is a
+  link the shopper taps to a host that is neither the checkout nor a gateway:
+  it opens in `SFSafariViewController` (iOS) or Custom Tabs (Android).
+- Payment windows (`target="_blank"`, `window.open`) of a gateway or the
+  checkout open inside the sheet and close when the gateway closes them; other
+  windows open in the in-app browser.
+- Payment app links (`upi:`, `tez:`, `phonepe:`, `paytmmp:`, `gpay:`, `bhim:`,
+  `credpay:` and any other non-web scheme) go to the system. On Android,
+  `intent://` links are started as intents and fall back to their
+  `browser_fallback_url`. When no installed app opens the link, `onError`
+  reports `appNotInstalled` and checkout stays open.
+- When the shopper comes back from a UPI app, checkout's own payment status
+  page is polling the payment and moves on by itself; the app does nothing.
+- On iOS, opening a payment app needs no `LSApplicationQueriesSchemes` entry.
+  On Android 11+, no `<queries>` entry is needed either: the sheet starts the
+  intent and handles the "no app" case.
+
+### What the page sends
+
+The sheet loads the checkout URL with `checkout_kit=1` added to its query.
+That marks the web view's session, and every payment page it then shows
+(`/checkout…`, `/payment-status…`, `/order-confirmation…`, `/order-status…`,
+`/pay/…`, with or without a language prefix such as `/en-in/`) includes a
+send-only bridge that posts:
+
+```json
+{"protocol": "tringify-checkout-kit/1", "type": "checkout:loaded",    "data": {"page": "checkout"}}
+{"protocol": "tringify-checkout-kit/1", "type": "checkout:completed", "data": {"order_id": "…", "order_number": "1042", "total": "1499.00", "currency": "INR"}}
+{"protocol": "tringify-checkout-kit/1", "type": "checkout:error",     "data": {"code": "page_error", "status": 404}}
+{"protocol": "tringify-checkout-kit/1", "type": "checkout:pixel",     "data": {"type": "purchase", "event_id": "…"}}
+```
+
+to `window.webkit.messageHandlers.tringifyCheckout` (iOS), the
+`TringifyCheckout` interface's `postMessage(json)` (Android) or
+`window.ReactNativeWebView.postMessage(json)`. The sheet accepts a message only
+from the main frame of a page on the checkout URL's https origin, with that
+`protocol`. On Android it uses the WebView message listener, which exists only
+in frames of that origin; WebViews without it get a `@JavascriptInterface`
+that is checked against the main frame's URL. The sheet never injects script.
+
+The page sends no payment details: only the order's ID, number, total and
+currency, and `checkout:pixel` only for events the page's own pixels may
+receive under the shopper's analytics consent. The hand-off URL
+(`/cart/handoff/…`) has no bridge: an HTTP error there is reported from the
+navigation itself.
+
+If you show checkout in your own `react-native-webview` instead, load
+`withCheckoutKitParameter(url)` and read `onMessage` with
+`parseCheckoutKitMessage(event.nativeEvent.data)`, after checking the message's
+origin and frame yourself.
+
 ## Universal Links and App Links
 
 The store's domains serve the two files the platforms check:
@@ -262,9 +472,10 @@ It creates a real cart and checkout session: run it against a test store.
 
 ```sh
 npm install
-npm run check                                   # builds core, type-checks React Native
-(cd android && ./gradlew :tringify-mobile:assembleRelease)
+npm run check                                   # builds core, type-checks both React Native packages
+(cd android && ./gradlew :tringify-mobile:assembleRelease :tringify-checkout-kit:assembleRelease)
 (cd ios && swift build)                         # macOS with Xcode
+(cd ios && xcodebuild -scheme TringifyCheckoutKit -destination 'generic/platform=iOS' build)
 ```
 
 ## License

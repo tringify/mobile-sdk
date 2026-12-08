@@ -1,0 +1,51 @@
+// The React Native bridge, compiled together with the Checkout Kit sources from
+// this repository's android/tringify-checkout-kit module (so install the package
+// from a clone of the repository, as the README describes).
+def kitDir = new File(projectDir.canonicalFile, "../../../android/tringify-checkout-kit")
+if (!new File(kitDir, "src/main/kotlin").exists()) {
+    throw new GradleException("Checkout Kit sources not found at ${kitDir}: install @tringify/checkout-kit-react-native from a clone of the mobile-sdk repository.")
+}
+
+apply plugin: "com.android.library"
+apply plugin: "org.jetbrains.kotlin.android"
+
+def safeExtGet(prop, fallback) {
+    rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
+}
+
+android {
+    namespace "com.tringify.checkoutkit.reactnative"
+    compileSdk safeExtGet("compileSdkVersion", 35)
+
+    defaultConfig {
+        minSdk safeExtGet("minSdkVersion", 24)
+        consumerProguardFiles new File(kitDir, "consumer-rules.pro")
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += [new File(kitDir, "src/main/kotlin")]
+        }
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation "com.facebook.react:react-android"
+    implementation "com.google.android.material:material:1.12.0"
+    implementation "androidx.browser:browser:1.8.0"
+    implementation "androidx.webkit:webkit:1.12.1"
+}

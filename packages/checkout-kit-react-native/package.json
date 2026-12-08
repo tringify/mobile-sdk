@@ -1,0 +1,30 @@
+{
+  "name": "@tringify/checkout-kit-react-native",
+  "version": "0.1.0",
+  "description": "Tringify Checkout Kit for React Native: hosted checkout in a native sheet on iOS and Android, with preloading and lifecycle events.",
+  "license": "MIT",
+  "main": "./src/index.ts",
+  "react-native": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": [
+    "src",
+    "ios",
+    "android/build.gradle",
+    "android/src",
+    "TringifyCheckoutKitReactNative.podspec",
+    "react-native.config.js"
+  ],
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@tringify/mobile-sdk": "0.1.0"
+  },
+  "peerDependencies": {
+    "react-native": ">=0.72"
+  },
+  "devDependencies": {
+    "react-native": "^0.82.0"
+  },
+  "repository": { "type": "git", "url": "https://github.com/tringify/mobile-sdk.git", "directory": "packages/checkout-kit-react-native" }
+}
