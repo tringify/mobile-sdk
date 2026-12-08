@@ -1,0 +1,17 @@
+{
+  "name": "tringify-mobile-sdk",
+  "private": true,
+  "workspaces": [
+    "packages/core",
+    "packages/react-native"
+  ],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "npm run build --workspace @tringify/mobile-sdk",
+    "check": "npm run build && npm run check --workspace @tringify/mobile-sdk-react-native",
+    "smoke": "node examples/node-smoke.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}
