@@ -428,6 +428,17 @@ changes their mind, send `client.updateConsent(consent)`: withdrawing
 advertising removes the advertising ID from the session. The all-zero ID is
 never kept.
 
+### Age gate
+
+`client.getContext()` carries the store's `age_gate` (null when it is off) and,
+per country, `age_gate.required`. Where it is required for the shopper's
+country, show your own gate before the catalog with the store's `text`
+(`heading`, `body`, `confirm_label`, `decline_label`, `declined_heading`,
+`declined_body`; pass `country` and `language` to get it). Keep the answer on
+the device for `remember_days` days, or until the app restarts when it is 0,
+and ask again if `min_age` rises. On decline, open `decline_url` when it is
+set; otherwise show the declined text and keep the gate up.
+
 ## Events and deduplication
 
 `POST /events` accepts browsing events: `page_view`, `product_viewed`,
