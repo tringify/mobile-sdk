@@ -593,6 +593,46 @@ export class TringifyShopClient {
     return this.request("POST", "/customer/privacy-requests", { body: { request_type: requestType } });
   }
 
+  /** Buy again: adds an order's lines to the cart at today's prices. */
+  reorder(orderID: string, clientMutationID?: string): Promise<Record<string, unknown>> {
+    return this.request("POST", `/customer/orders/${encodeURIComponent(orderID)}/reorder`, { body: clientMutationID ? { client_mutation_id: clientMutationID } : {} });
+  }
+
+  /** A 24-hour link to the store's review page for a delivered order. */
+  getReviewLink(orderID: string): Promise<Record<string, unknown>> {
+    return this.request("POST", `/customer/orders/${encodeURIComponent(orderID)}/review-link`, { body: {} });
+  }
+
+  // ---- Help (cases) ---------------------------------------------------------
+
+  getCases(query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", "/cases", { query });
+  }
+
+  getCase(number: number | string): Promise<Record<string, unknown>> {
+    return this.request("GET", `/cases/${encodeURIComponent(String(number))}`);
+  }
+
+  openCase(input: { subject: string; body: string; order_id?: string }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/cases", { body: input });
+  }
+
+  replyToCase(number: number | string, body: string): Promise<Record<string, unknown>> {
+    return this.request("POST", `/cases/${encodeURIComponent(String(number))}/messages`, { body: { body } });
+  }
+
+  // ---- Back in stock and partner scripts ------------------------------------
+
+  /** Notify me: the store tells the shopper once the product or variant is back. */
+  requestRestock(input: { product_id: number; variant_id?: number; contact_type?: "email" | "phone"; email?: string; phone?: string }): Promise<Record<string, unknown>> {
+    return this.request("POST", "/restock-requests", { body: input });
+  }
+
+  /** Vendor scripts the store's apps set up (Klarna messaging), to render as the theme does. */
+  getPartnerScripts(): Promise<Record<string, unknown>> {
+    return this.request("GET", "/partner-scripts");
+  }
+
   // ---- App surfaces ---------------------------------------------------------
 
   /** `POST /surface-launches`: an app surface to load in a WebView (`url`). */

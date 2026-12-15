@@ -194,6 +194,17 @@ async function open(url: string) {
 | `getBlog()`, `getBlogPosts(query)`, `getBlogPost(slug)`, `getBlogCategories()` | The blog; filter posts with `category`, `tag`, `author` or `month` |
 | `getContentList(type)`, `getContentEntry(type, handle)` | The store's own content types, each entry with its `fields` |
 
+## Help, back in stock and partner scripts
+
+```ts
+await client.openCase({ subject: "Where is my order?", body: "…", order_id })
+await client.replyToCase(12, "Thanks!")
+await client.requestRestock({ product_id: 233, variant_id: 1953, contact_type: "email", email })
+const { partner_scripts } = await client.getPartnerScripts() // Klarna messaging and similar
+await client.reorder(orderID) // Buy again
+const { review_link } = await client.getReviewLink(orderID)
+```
+
 ## Checkout Kit
 
 Checkout Kit shows hosted checkout full screen instead of an in-app browser:
