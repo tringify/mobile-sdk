@@ -141,6 +141,8 @@ export interface CartLine {
   title: string;
   variant_title?: string;
   image_url?: string;
+  /** The shopper's design on a line an app added (a six-hour link); show it in place of image_url. */
+  thumbnail_url?: string;
   quantity: number;
   unit_price: Money | null;
   line_price: Money | null;
