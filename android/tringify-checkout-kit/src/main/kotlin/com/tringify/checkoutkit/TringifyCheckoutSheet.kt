@@ -25,8 +25,7 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import androidx.appcompat.app.AppCompatDialog
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -59,7 +58,7 @@ class TringifyCheckoutSheet @JvmOverloads constructor(
     var isShowing = false
         private set
 
-    private var dialog: BottomSheetDialog? = null
+    private var dialog: AppCompatDialog? = null
     private var host: CheckoutWebViewHost? = null
     private var popupLayer: FrameLayout? = null
     private var progress: LinearProgressIndicator? = null
@@ -76,25 +75,17 @@ class TringifyCheckoutSheet @JvmOverloads constructor(
         host.attachContext(themed)
         this.host = host
 
-        val dialog = BottomSheetDialog(themed, MaterialR.style.ThemeOverlay_Material3_BottomSheetDialog)
+        // Full screen: checkout is the shopper's whole task; only the close
+        // button and back close it.
+        val dialog = AppCompatDialog(themed, MaterialR.style.Theme_Material3_DayNight_NoActionBar)
         dialog.setContentView(
             buildContent(themed, host),
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
         dialog.setCanceledOnTouchOutside(false)
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         @Suppress("DEPRECATION")
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        dialog.behavior.apply {
-            skipCollapsed = true
-            // The WebView scrolls; only the close button and back close the sheet.
-            isDraggable = false
-            state = BottomSheetBehavior.STATE_EXPANDED
-        }
-        dialog.setOnShowListener {
-            dialog.findViewById<View>(MaterialR.id.design_bottom_sheet)?.let { sheet ->
-                sheet.layoutParams = sheet.layoutParams.apply { height = ViewGroup.LayoutParams.MATCH_PARENT }
-            }
-        }
         dialog.onBackPressedDispatcher.addCallback(dialog, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (this@TringifyCheckoutSheet.host?.closeTopPopup() != true) requestClose()

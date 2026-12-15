@@ -209,7 +209,11 @@ export function dismiss(): Promise<void> {
   return native().dismissSheet();
 }
 
-/** `POST /cart/checkout`, then the sheet with its `checkout_url`. */
+/**
+ * `POST /cart/checkout`, then checkout. A signed-in shopper opens it signed in
+ * (a one-time link from `POST /checkout-sessions/{id}/sign-in-link`); a guest
+ * opens its `checkout_url`.
+ */
 export async function presentCheckout(
   client: TringifyShopClient,
   input: CartCheckoutInput = {},
@@ -218,6 +222,11 @@ export async function presentCheckout(
   const { checkout_session } = await client.checkoutCart(input);
   if (!checkout_session.checkout_url) {
     throw new Error(`Checkout session ${checkout_session.id} has no checkout_url (status ${checkout_session.status}).`);
+  }
+  if (checkout_session.signed_in) {
+    const link = await client.createCheckoutSignInLink(checkout_session.id);
+    await present(link.url, options);
+    return checkout_session;
   }
   await present(checkout_session.checkout_url, options);
   return checkout_session;

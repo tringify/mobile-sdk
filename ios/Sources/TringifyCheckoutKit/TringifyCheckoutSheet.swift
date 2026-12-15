@@ -68,15 +68,12 @@ public final class TringifyCheckoutSheet: NSObject, UIAdaptivePresentationContro
         host.screen = screen
 
         let navigation = UINavigationController(rootViewController: screen)
-        navigation.modalPresentationStyle = .pageSheet
+        // Full screen: checkout is the shopper's whole task, closed with the close button.
+        navigation.modalPresentationStyle = .fullScreen
         navigation.overrideUserInterfaceStyle = configuration.interfaceStyle
         if let tint = configuration.tintColor {
             navigation.view.tintColor = tint
             navigation.navigationBar.tintColor = tint
-        }
-        if let sheet = navigation.sheetPresentationController {
-            sheet.detents = [.large()]
-            sheet.prefersGrabberVisible = true
         }
         navigation.presentationController?.delegate = self
 
