@@ -10,6 +10,8 @@
 //
 // A `surface-host:line-artifacts` message carries signed lines that go into
 // the cart (`line_artifact` on `POST /cart/items`) or a checkout session.
+// A `surface-host:cart-changed` message says the app changed its own lines
+// in the shopper's cart (cart.update_lines / cart.remove_lines): reload it.
 // Every other result is a `surface-host:event` (resize, presentation, toast,
 // navigate, empty, scroll-into-view).
 
@@ -25,6 +27,9 @@ export const ANDROID_JS_INTERFACE = "TringifySurface";
 
 export const SURFACE_ACTION_ADD_LINES = "cart.add_lines";
 export const SURFACE_ACTION_BUY_NOW = "checkout.buy_now";
+export const SURFACE_ACTION_CART_READ = "cart.read";
+export const SURFACE_ACTION_UPDATE_LINES = "cart.update_lines";
+export const SURFACE_ACTION_REMOVE_LINES = "cart.remove_lines";
 
 export type SurfaceEventType = "resize" | "presentation" | "toast" | "navigate" | "empty" | "scroll-into-view";
 
@@ -35,6 +40,12 @@ export type SurfaceMessage =
       /** `cart.add_lines` or `checkout.buy_now`. */
       action: string;
       lineArtifacts: LineArtifact[];
+    }
+  | {
+      kind: "cart-changed";
+      launchId: string;
+      /** `cart.update_lines` or `cart.remove_lines`. */
+      action: string;
     }
   | {
       kind: "event";
@@ -92,6 +103,9 @@ export function parseSurfaceMessage(raw: unknown): SurfaceMessage | null {
       lineArtifacts.push(artifact);
     }
     return { kind: "line-artifacts", launchId, action: typeof message.action === "string" ? message.action : "", lineArtifacts };
+  }
+  if (message.__tf === "surface-host:cart-changed") {
+    return { kind: "cart-changed", launchId, action: typeof message.action === "string" ? message.action : "" };
   }
   if (message.__tf === "surface-host:event" && typeof message.type === "string") {
     return { kind: "event", launchId, type: message.type, data: isRecord(message.data) ? message.data : {} };

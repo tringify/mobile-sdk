@@ -19,7 +19,7 @@ export interface SurfaceWebViewProps {
   client: TringifyShopClient;
   /** A launch you created (`client.createSurfaceLaunch`), or the input to create one on mount. */
   launch: SurfaceLaunch | SurfaceLaunchInput;
-  /** The app's lines were added to the cart (`cart.add_lines`). */
+  /** The app changed the cart: added lines (`cart.add_lines`), or changed or removed its own (`cart.update_lines`, `cart.remove_lines`). */
   onCartChanged?: (cart: CartResponse) => void;
   /** Buy now (`checkout.buy_now`): open `url` in an in-app browser. */
   onCheckoutURL?: (url: string, checkout: CheckoutSessionResponse) => void;
@@ -92,6 +92,13 @@ export const SurfaceWebView = forwardRef<SurfaceWebViewHandle, SurfaceWebViewPro
           setHeight(message.data.height);
         }
         callbacks.current.onEvent?.(message);
+        return;
+      }
+      if (message.kind === "cart-changed") {
+        client.getCart().then(
+          (cart) => callbacks.current.onCartChanged?.(cart),
+          (error) => callbacks.current.onError?.(error),
+        );
         return;
       }
       applyLineArtifacts(client, message).then(
