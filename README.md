@@ -161,9 +161,9 @@ from `client.createSurfaceLaunch(…)`.
 
 ## Checkout Kit
 
-Checkout Kit shows hosted checkout in a native sheet instead of an in-app
-browser: a large sheet with a grabber, a title and a close button on iOS, a
-full-height bottom sheet on Android. The page in the sheet tells the app what
+Checkout Kit shows hosted checkout full screen instead of an in-app browser:
+a title bar with a close button over the checkout page, which ends above the
+home indicator so its Pay button stays whole. The page in the sheet tells the app what
 happens (loaded, completed, error), the app never runs script in it, and
 payment details stay in the page.
 
@@ -211,7 +211,7 @@ TringifyCheckoutKit.present(activity, checkoutUrl, TringifyCheckoutConfiguration
 
 Use it on the main thread. `TringifyCheckoutSheet(activity, url, configuration)`
 with `listener`, `onEvent`, `show()` and `dismiss()` is the same thing in
-parts. The sheet is a plain View API (a `BottomSheetDialog`); there is no
+parts. The sheet is a plain View API (a full-screen `AppCompatDialog`); there is no
 Compose helper, so Compose apps do not get Compose pulled into the module and
 apps without Compose do not carry it. From Compose, show it from a click
 handler:
@@ -230,14 +230,15 @@ const completed = addEventListener("completed", ({ orderId, orderNumber, total, 
 const cancelled = addEventListener("cancelled", () => {});
 const failed = addEventListener("error", ({ code, recoverable }) => { if (!recoverable) showRetry(code); });
 
-// POST /cart/checkout, then the sheet with its checkout_url:
+// POST /cart/checkout, then checkout: signed in when the shopper session is,
+// else its checkout_url:
 const session = await presentCheckout(client, { email: "shopper@example.com" }, { tintColor: "#4F46E5" });
 
 // later: completed.remove(); cancelled.remove(); failed.remove();
 ```
 
 `present(url, options)`, `preload(url)`, `invalidate()`, `dismiss()` and
-`addEventListener("loaded" | "completed" | "cancelled" | "error" | "pixel", listener)`
+`addEventListener("loaded" | "completed" | "cancelled" | "error" | "pixel" | "exit", listener)`
 (returning `{ remove() }`) work with any checkout URL. The native modules are
 `ios/` (Swift, `TringifyCheckoutKitReactNative.podspec`) and `android/`
 (Kotlin); they need a rebuild of the app after installing.
@@ -265,14 +266,16 @@ memory, when the sheet closes and when the Activity is destroyed.
 For a shopper who signed in with the SDK (`/customer/sign-in`), open the
 checkout signed in: create the checkout session, then
 `POST /checkout-sessions/{id}/sign-in-link` and present its one-time `url`
-instead of `checkout_url`. In React Native, `presentSignedInCheckout(client,
-checkoutSessionId)` does both. The link works once; do not preload it.
+instead of `checkout_url`. In React Native, `presentCheckout` does this by
+itself whenever the checkout session's `signed_in` is true, and
+`presentSignedInCheckout(client, checkoutSessionId)` does it for a session you
+created yourself. The link works once; do not preload it.
 
 ### Styling
 
 | Setting | iOS (`TringifyCheckoutConfiguration`) | Android (`TringifyCheckoutConfiguration`) | React Native (`present` options) |
 | --- | --- | --- | --- |
-| Light / dark / system | `colorScheme: .light / .dark / .automatic` (`overrideUserInterfaceStyle`) | `colorScheme = LIGHT / DARK / SYSTEM` | `colorScheme: "light" / "dark" / "automatic"` |
+| Light / dark / system | `colorScheme: .light / .dark / .automatic` (automatic: the title bar takes the checkout page's background) | `colorScheme = LIGHT / DARK / SYSTEM` | `colorScheme: "light" / "dark" / "automatic"` |
 | Accent | `tintColor` | `accentColor` | `tintColor: "#RRGGBB"` |
 | Title | `title` (default "Checkout") | `title` | `title` |
 | Ask before closing | `confirmDismiss` (default true) | `confirmDismiss` | `confirmDismiss` |
@@ -281,8 +284,8 @@ checkoutSessionId)` does both. The link works once; do not preload it.
 | Gateway hosts | `gatewayHosts`, `threeDSHostsAreGateways` | `gatewayHosts`, `threeDSHostsAreGateways` | `gatewayHosts`, `threeDSHostsAreGateways` |
 
 The page follows the color scheme through `prefers-color-scheme`. The store's
-own checkout branding stays; in the sheet, the checkout's back-to-cart link is
-hidden (the sheet has its own close button). "Leave checkout?" is asked only
+own checkout branding stays; in the app, the checkout's back-to-cart link is
+hidden (the title bar has its own close button). "Leave checkout?" is asked only
 while a checkout, payment link or payment status page shows (or a payment
 window is open) and the order is not placed.
 
@@ -295,6 +298,7 @@ window is open) and the order is not placed.
 | Closed before the order was placed | `onCancelled()` | `onCancelled()` | `"cancelled"` |
 | Something failed | `onError(CheckoutError)` | `onError(CheckoutError)` | `"error"` `{ code, status, message, recoverable, url }` |
 | An analytics event the page's pixels received | `onPixelEvent(type, eventID)` | `onPixelEvent(type, eventId)` | `"pixel"` `{ type, eventId }` |
+| The shopper left the confirmation or order status page (Continue shopping, the store logo, View in your account); checkout closes | `onExit(action, orderID)`: `.continueShopping` or `.viewOrder` | `onExit(action, orderId)`: `CONTINUE_SHOPPING` or `VIEW_ORDER` | `"exit"` `{ action: "continue_shopping" \| "view_order", orderId }` |
 
 Errors: `expired` (`checkout_expired`: create a new checkout session),
 `pageError(code, status)` (`page_error`, an HTTP status of 400 or more, also
@@ -303,8 +307,11 @@ for the hand-off URL), `network` (`network_error`: offline, DNS, TLS) and
 recoverable: checkout stays open and the shopper can choose another way to pay.
 iOS also has `TringifyCheckoutDelegate` and `onEvent`; Android has `onEvent`.
 
-The sheet stays on the confirmation page after `completed`, so the shopper sees
-it; close it yourself if you prefer (`dismiss()`). A dismissal after
+Checkout stays on the confirmation page after `completed`, so the shopper sees
+it; close it yourself if you prefer (`dismiss()`). Its buttons never open a web
+page in the app: Continue shopping and the store logo report `exit` with
+`continue_shopping`, View in your account reports `exit` with `view_order` and
+the order's id, and checkout closes. Show your shop or the order. A dismissal after
 `completed` reports no `cancelled`. Send `pixel`'s `eventID` with the same
 event to other analytics SDKs to count it once (see "Events and
 deduplication").
@@ -346,6 +353,7 @@ send-only bridge that posts:
 {"protocol": "tringify-checkout-kit/1", "type": "checkout:completed", "data": {"order_id": "…", "order_number": "1042", "total": "1499.00", "currency": "INR"}}
 {"protocol": "tringify-checkout-kit/1", "type": "checkout:error",     "data": {"code": "page_error", "status": 404}}
 {"protocol": "tringify-checkout-kit/1", "type": "checkout:pixel",     "data": {"type": "purchase", "event_id": "…"}}
+{"protocol": "tringify-checkout-kit/1", "type": "checkout:exit",      "data": {"action": "view_order", "order_id": "…"}}
 ```
 
 to `window.webkit.messageHandlers.tringifyCheckout` (iOS), the
