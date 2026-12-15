@@ -72,6 +72,14 @@ extension CheckoutError: LocalizedError {
     }
 }
 
+/// How the shopper left the confirmation or order status page (`checkout:exit`).
+public enum CheckoutExitAction: String, Equatable, Sendable {
+    /// Continue shopping or the store logo: back to shopping in the app.
+    case continueShopping = "continue_shopping"
+    /// View in your account: the order in the app.
+    case viewOrder = "view_order"
+}
+
 public enum TringifyCheckoutEvent: Equatable, Sendable {
     case loaded(CheckoutPage)
     case completed(CheckoutCompletedEvent)
@@ -80,6 +88,9 @@ public enum TringifyCheckoutEvent: Equatable, Sendable {
     case error(CheckoutError)
     /// An analytics event the page's own pixels received, with the ID the store recorded.
     case pixel(type: String, eventID: String)
+    /// The shopper left the confirmation or order status page with one of its
+    /// buttons. The sheet closes; show what the action names in the app.
+    case exit(action: CheckoutExitAction, orderID: String?)
 }
 
 /// Reads one bridge message: a dictionary (iOS) or a JSON string (Android, React Native).
@@ -109,6 +120,9 @@ enum CheckoutMessage {
             let code = text(data["code"]) ?? "page_error"
             if code == "checkout_expired" { return .error(.expired) }
             return .error(.pageError(code: code, status: integer(data["status"]) ?? 0))
+        case "checkout:exit":
+            guard let action = text(data["action"]).flatMap(CheckoutExitAction.init(rawValue:)) else { return nil }
+            return .exit(action: action, orderID: text(data["order_id"]))
         case "checkout:pixel":
             guard let pixelType = text(data["type"]), let eventID = text(data["event_id"]) else { return nil }
             return .pixel(type: pixelType, eventID: eventID)

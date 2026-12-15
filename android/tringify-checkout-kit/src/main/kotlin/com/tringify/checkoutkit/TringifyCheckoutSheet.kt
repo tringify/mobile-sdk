@@ -150,8 +150,10 @@ class TringifyCheckoutSheet @JvmOverloads constructor(
             is CheckoutEvent.Cancelled -> target?.onCancelled()
             is CheckoutEvent.Error -> target?.onError(event.error)
             is CheckoutEvent.Pixel -> target?.onPixelEvent(event.type, event.eventId)
+            is CheckoutEvent.Exit -> target?.onExit(event.action, event.orderId)
         }
         onEvent?.invoke(event)
+        if (event is CheckoutEvent.Exit) dismiss()
     }
 
     // ---- Views --------------------------------------------------------------------------------

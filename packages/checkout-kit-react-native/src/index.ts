@@ -64,6 +64,13 @@ export interface CheckoutPixelEvent {
   eventId: string;
 }
 
+/** How the shopper left the confirmation or order status page; checkout closes. */
+export interface CheckoutExitEvent {
+  /** `continue_shopping` (Continue shopping or the store logo) or `view_order` (View in your account). */
+  action: "continue_shopping" | "view_order";
+  orderId?: string;
+}
+
 export interface CheckoutEventMap {
   loaded: CheckoutLoadedEvent;
   completed: CheckoutCompletedEvent;
@@ -71,6 +78,7 @@ export interface CheckoutEventMap {
   cancelled: CheckoutCancelledEvent;
   error: CheckoutErrorEvent;
   pixel: CheckoutPixelEvent;
+  exit: CheckoutExitEvent;
 }
 
 export type CheckoutEventType = keyof CheckoutEventMap;
@@ -108,6 +116,7 @@ const handlers: Handlers = {
   cancelled: new Set(),
   error: new Set(),
   pixel: new Set(),
+  exit: new Set(),
 };
 
 let emitter: NativeEventEmitter | null = null;
@@ -154,6 +163,11 @@ function dispatch(body: unknown): void {
       break;
     case "pixel":
       emit("pixel", { type: text(event.eventType), eventId: text(event.eventId) });
+      break;
+    case "exit":
+      if (event.action === "continue_shopping" || event.action === "view_order") {
+        emit("exit", { action: event.action, orderId: typeof event.orderId === "string" ? event.orderId : undefined });
+      }
       break;
   }
 }

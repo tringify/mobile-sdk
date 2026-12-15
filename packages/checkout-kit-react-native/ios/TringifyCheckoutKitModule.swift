@@ -99,6 +99,9 @@ final class TringifyCheckoutKitModule: RCTEventEmitter {
             }
         case .pixel(let type, let eventID):
             body = ["type": "pixel", "eventType": type, "eventId": eventID]
+        case .exit(let action, let orderID):
+            body = ["type": "exit", "action": action.rawValue]
+            if let orderID { body["orderId"] = orderID }
         }
         if hasListeners {
             sendEvent(withName: Self.eventName, body: body)

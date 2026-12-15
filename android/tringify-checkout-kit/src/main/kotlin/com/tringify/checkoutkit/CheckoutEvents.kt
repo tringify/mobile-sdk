@@ -59,6 +59,19 @@ sealed class CheckoutError(message: String) : Exception(message) {
     }
 }
 
+/** How the shopper left the confirmation or order status page (`checkout:exit`). */
+enum class CheckoutExitAction(val wire: String) {
+    /** Continue shopping or the store logo: back to shopping in the app. */
+    CONTINUE_SHOPPING("continue_shopping"),
+
+    /** View in your account: the order in the app. */
+    VIEW_ORDER("view_order");
+
+    companion object {
+        fun of(wire: String?): CheckoutExitAction? = values().firstOrNull { it.wire == wire }
+    }
+}
+
 sealed class CheckoutEvent {
     data class Loaded(val page: CheckoutPage) : CheckoutEvent()
     data class Completed(val order: CheckoutCompletedEvent) : CheckoutEvent()
@@ -69,6 +82,9 @@ sealed class CheckoutEvent {
 
     /** An analytics event the page's own pixels received, with the ID the store recorded. */
     data class Pixel(val type: String, val eventId: String) : CheckoutEvent()
+
+    /** The shopper left the confirmation or order status page; the sheet closes. */
+    data class Exit(val action: CheckoutExitAction, val orderId: String?) : CheckoutEvent()
 }
 
 /** Receives a checkout sheet's lifecycle on the main thread. Every method has an empty default. */
@@ -80,6 +96,9 @@ interface CheckoutListener {
     fun onCancelled() {}
     fun onError(error: CheckoutError) {}
     fun onPixelEvent(type: String, eventId: String) {}
+
+    /** The shopper left the confirmation or order status page; the sheet is closing. */
+    fun onExit(action: CheckoutExitAction, orderId: String?) {}
 }
 
 internal object CheckoutMessage {
@@ -107,6 +126,10 @@ internal object CheckoutMessage {
                 } else {
                     CheckoutEvent.Error(CheckoutError.PageError(code, data.optInt("status", 0)))
                 }
+            }
+            "checkout:exit" -> {
+                val action = CheckoutExitAction.of(data.text("action")) ?: return null
+                CheckoutEvent.Exit(action, data.text("order_id"))
             }
             "checkout:pixel" -> {
                 val type = data.text("type") ?: return null

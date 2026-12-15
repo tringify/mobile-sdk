@@ -123,6 +123,11 @@ class TringifyCheckoutKitModule(private val context: ReactApplicationContext) : 
                     }
                 }
             }
+            is CheckoutEvent.Exit -> {
+                body.putString("type", "exit")
+                body.putString("action", event.action.wire)
+                event.orderId?.let { body.putString("orderId", it) }
+            }
             is CheckoutEvent.Pixel -> {
                 body.putString("type", "pixel")
                 body.putString("eventType", event.type)

@@ -12,6 +12,8 @@ public protocol TringifyCheckoutDelegate: AnyObject {
     func checkoutSheetDidCancel(_ sheet: TringifyCheckoutSheet)
     func checkoutSheet(_ sheet: TringifyCheckoutSheet, didFail error: CheckoutError)
     func checkoutSheet(_ sheet: TringifyCheckoutSheet, didReceivePixelEvent type: String, eventID: String)
+    /// The shopper left the confirmation or order status page; the sheet is closing.
+    func checkoutSheet(_ sheet: TringifyCheckoutSheet, didExit action: CheckoutExitAction, orderID: String?)
 }
 
 public extension TringifyCheckoutDelegate {
@@ -20,9 +22,10 @@ public extension TringifyCheckoutDelegate {
     func checkoutSheetDidCancel(_ sheet: TringifyCheckoutSheet) {}
     func checkoutSheet(_ sheet: TringifyCheckoutSheet, didFail error: CheckoutError) {}
     func checkoutSheet(_ sheet: TringifyCheckoutSheet, didReceivePixelEvent type: String, eventID: String) {}
+    func checkoutSheet(_ sheet: TringifyCheckoutSheet, didExit action: CheckoutExitAction, orderID: String?) {}
 }
 
-/// Hosted checkout in a native sheet (large detent, grabber, title and close button).
+/// Hosted checkout full screen (title and close button).
 ///
 ///     let sheet = TringifyCheckoutSheet(checkoutURL: url)
 ///     sheet.onCompleted = { order in showThankYou(order.orderNumber) }
@@ -41,6 +44,8 @@ public final class TringifyCheckoutSheet: NSObject, UIAdaptivePresentationContro
     public var onCancelled: (() -> Void)?
     public var onError: ((CheckoutError) -> Void)?
     public var onPixelEvent: ((_ type: String, _ eventID: String) -> Void)?
+    /// The shopper left the confirmation or order status page; the sheet is closing.
+    public var onExit: ((_ action: CheckoutExitAction, _ orderID: String?) -> Void)?
     /// Every event, after the specific callbacks.
     public var onEvent: ((TringifyCheckoutEvent) -> Void)?
 
@@ -174,8 +179,12 @@ public final class TringifyCheckoutSheet: NSObject, UIAdaptivePresentationContro
         case .pixel(let type, let eventID):
             delegate?.checkoutSheet(self, didReceivePixelEvent: type, eventID: eventID)
             onPixelEvent?(type, eventID)
+        case .exit(let action, let orderID):
+            delegate?.checkoutSheet(self, didExit: action, orderID: orderID)
+            onExit?(action, orderID)
         }
         onEvent?(event)
+        if case .exit = event { dismiss() }
     }
 
     static func topmost(from controller: UIViewController) -> UIViewController {
