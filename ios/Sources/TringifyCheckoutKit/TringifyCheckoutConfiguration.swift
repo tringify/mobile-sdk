@@ -26,6 +26,7 @@ public struct TringifyCheckoutConfiguration {
     public static let defaultGatewayHosts = [
         "*.razorpay.com", "*.stripe.com", "*.stripe.network", "*.paypal.com", "*.paypalobjects.com",
         "*.phonepe.com", "*.paytm.in", "*.paytm.com", "*.cashfree.com", "*.payu.in", "*.checkout.com",
+        "*.klarna.com", "*.klarnaservices.com", "*.klarnacdn.net",
     ]
 
     /// Sets the sheet's `overrideUserInterfaceStyle` (the page follows it through `prefers-color-scheme`).

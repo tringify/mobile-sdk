@@ -38,6 +38,7 @@ data class TringifyCheckoutConfiguration @JvmOverloads constructor(
         val DEFAULT_GATEWAY_HOSTS: List<String> = listOf(
             "*.razorpay.com", "*.stripe.com", "*.stripe.network", "*.paypal.com", "*.paypalobjects.com",
             "*.phonepe.com", "*.paytm.in", "*.paytm.com", "*.cashfree.com", "*.payu.in", "*.checkout.com",
+        "*.klarna.com", "*.klarnaservices.com", "*.klarnacdn.net",
         )
     }
 }

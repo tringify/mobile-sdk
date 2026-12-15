@@ -355,7 +355,7 @@ deduplication").
 
 - Pages on the checkout's origin and on payment gateways (`*.razorpay.com`,
   `*.stripe.com`, `*.paypal.com`, `*.phonepe.com`, `*.paytm.in`,
-  `*.cashfree.com`, `*.payu.in`, `*.checkout.com`, 3-D Secure / ACS hosts and
+  `*.cashfree.com`, `*.payu.in`, `*.checkout.com`, `*.klarna.com`, 3-D Secure / ACS hosts and
   a few more; see `gatewayHosts`) load in the sheet.
 - Every other main-frame https page also stays in the sheet, because bank
   3-D Secure pages are on hosts nobody can list in advance. The exception is a
