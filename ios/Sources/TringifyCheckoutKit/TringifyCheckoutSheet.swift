@@ -193,7 +193,14 @@ final class CheckoutViewController: UIViewController, CheckoutHostScreen {
     let host: CheckoutWebViewHost
     private weak var sheet: TringifyCheckoutSheet?
     private let spinner = UIActivityIndicatorView(style: .medium)
-    private lazy var closeItem = UIBarButtonItem(barButtonSystemItem: .close, target: self, action: #selector(closeTapped))
+    private lazy var closeItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(image: UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)),
+                                   style: .plain, target: self, action: #selector(closeTapped))
+        item.accessibilityLabel = NSLocalizedString("Close", comment: "Closes checkout")
+        if #available(iOS 26.0, *) { item.hidesSharedBackground = true }
+        return item
+    }()
+    private var pageColorObservation: NSKeyValueObservation?
 
     init(host: CheckoutWebViewHost, sheet: TringifyCheckoutSheet) {
         self.host = host
@@ -212,6 +219,13 @@ final class CheckoutViewController: UIViewController, CheckoutHostScreen {
         navigationItem.title = host.configuration.title
         navigationItem.rightBarButtonItem = closeItem
         CheckoutViewController.embed(host.webView, in: view)
+        // With the automatic color scheme the bar takes the checkout page's own
+        // background (and light or dark text to suit it), so the screen reads
+        // as one page; the strip under the home indicator takes it too.
+        applyPageColor(host.webView.underPageBackgroundColor)
+        pageColorObservation = host.webView.observe(\.underPageBackgroundColor, options: [.new]) { [weak self] webView, _ in
+            MainActor.assumeIsolated { self?.applyPageColor(webView.underPageBackgroundColor) }
+        }
         spinner.translatesAutoresizingMaskIntoConstraints = false
         spinner.hidesWhenStopped = true
         view.addSubview(spinner)
@@ -230,8 +244,27 @@ final class CheckoutViewController: UIViewController, CheckoutHostScreen {
             webView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            // Above the home indicator: the page's bottom-pinned Pay button
+            // stays whole and tappable.
+            webView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
         ])
+    }
+
+    private func applyPageColor(_ color: UIColor?) {
+        guard host.configuration.colorScheme == .automatic, let color, let nav = navigationController else { return }
+        var white: CGFloat = 0, alpha: CGFloat = 0
+        color.resolvedColor(with: traitCollection).getWhite(&white, alpha: &alpha)
+        let style: UIUserInterfaceStyle = white > 0.5 ? .light : .dark
+        nav.overrideUserInterfaceStyle = style
+        view.backgroundColor = color
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithOpaqueBackground()
+        appearance.backgroundColor = color
+        appearance.shadowColor = (style == .light ? UIColor.black : UIColor.white).withAlphaComponent(0.08)
+        appearance.titleTextAttributes = [.font: UIFont.systemFont(ofSize: 16, weight: .semibold)]
+        nav.navigationBar.standardAppearance = appearance
+        nav.navigationBar.scrollEdgeAppearance = appearance
+        nav.navigationBar.compactAppearance = appearance
     }
 
     @objc private func closeTapped() {
