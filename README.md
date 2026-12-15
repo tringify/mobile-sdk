@@ -159,6 +159,41 @@ App surfaces: `SurfaceBridge(client, listener).attach(webView)` adds the
 `TringifySurface` JavaScript interface the surface host posts to; load the URL
 from `client.createSurfaceLaunch(…)`.
 
+## Store links and pages
+
+Every link the shopper API returns (a product's `url`, a menu item, a filter value, a pagination or sort link, a blog post, a custom content entry) is a path on the store's permalinks, such as `/collection/bags?filter.attribute%3Acolour=pink`. A store can rename its addresses at any time, so never match paths in the app. Route a link with `getRoute`:
+
+```ts
+import { parseStoreLink } from "@tringify/mobile-sdk-react-native";
+
+async function open(url: string) {
+  const { path, query } = parseStoreLink(url);
+  const { route } = await client.getRoute(path);
+  switch (route.type) {
+    case "product": return navigate("Product", { handle: route.handle });
+    case "collection": return navigate("Listing", { kind: "collections", handle: route.handle, query });
+    case "metaobject": return navigate("Entry", { type: route.content_type, handle: route.handle });
+    case "redirect": return open(route.redirect!.path);
+    // shop, category, brand, vendor, the *_list pages, page, policy,
+    // blog_list, blog, blog_category, metaobject_list, search, cart, ...
+  }
+}
+```
+
+`parseStoreLink` keeps a link's query (repeated filter values come back as arrays), so a filter, sort or page link opens the listing with that exact query: `client.getListing("collections", handle, query)`.
+
+| Method | Reads |
+| --- | --- |
+| `getMenu(handle)` | A menu tree, each item with `title`, `url` and `children` |
+| `getProducts(query)` | The shop page: products with `filters`, `sort` and `pagination` |
+| `getList(kind)` | Collections, categories, brands or vendors |
+| `getListing(kind, handle, query)` | One of them with its products, `filters`, `sort` and `pagination` |
+| `search(q, query)`, `searchSuggest(q)` | Search results with filters, and suggestions as the shopper types |
+| `getProductRecommendations(handle)`, `getProductReviews(handle)` | Products to show next, and reviews |
+| `getPages()`, `getPage(slug)`, `getPolicies()` | Pages and policies |
+| `getBlog()`, `getBlogPosts(query)`, `getBlogPost(slug)`, `getBlogCategories()` | The blog; filter posts with `category`, `tag`, `author` or `month` |
+| `getContentList(type)`, `getContentEntry(type, handle)` | The store's own content types, each entry with its `fields` |
+
 ## Checkout Kit
 
 Checkout Kit shows hosted checkout full screen instead of an in-app browser:

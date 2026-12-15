@@ -59,8 +59,41 @@ export interface ClientOptions {
   onSessionChange?: (session: StoredSession | null) => void;
 }
 
+/** What a store link names (`getRoute`). */
+export interface StoreRoute {
+  /** `home`, `shop`, `product`, `collection`, `category`, `brand`, `vendor`, the `*_list` pages, `page`, `policy`, `blog_list`, `blog`, `blog_category`, `metaobject`, `metaobject_list`, `search`, `cart`, `account`, `wishlist`, `track_order` or `redirect`. */
+  type: string;
+  handle?: string;
+  /** Custom content type, for `metaobject` and `metaobject_list`. */
+  content_type?: string;
+  params?: Record<string, string>;
+  redirect?: { path: string; status: number };
+}
+
+/**
+ * A store link as its path and query: query values that repeat (several
+ * filter values) come back as arrays, ready for `request`'s `query`.
+ */
+export function parseStoreLink(url: string): { path: string; query: Record<string, string | string[]> } {
+  let rest = url.replace(/^https?:\/\/[^/]+/i, "");
+  const hash = rest.indexOf("#");
+  if (hash >= 0) rest = rest.slice(0, hash);
+  const [path, search = ""] = rest.split("?");
+  const query: Record<string, string | string[]> = {};
+  for (const part of search.split("&")) {
+    if (!part) continue;
+    const [k = "", v = ""] = part.split("=");
+    const key = decodeURIComponent(k.replace(/\+/g, " "));
+    const value = decodeURIComponent(v.replace(/\+/g, " "));
+    const prev = query[key];
+    query[key] = prev === undefined ? value : Array.isArray(prev) ? [...prev, value] : [prev, value];
+  }
+  return { path: path || "/", query };
+}
+
 export interface RequestOptions {
-  query?: Record<string, string | number | boolean | undefined | null>;
+  /** Query parameters; an array sends the name once per value (filters). */
+  query?: Record<string, string | number | boolean | string[] | undefined | null>;
   body?: unknown;
   /** Send the shopper session header (default true when a session exists). */
   session?: boolean;
@@ -157,8 +190,10 @@ export class TringifyShopClient {
       if (country) query.country = country;
     }
     for (const [key, value] of Object.entries(query)) {
-      if (value === undefined || value === null || value === "") continue;
-      params.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+      for (const one of Array.isArray(value) ? value : [value]) {
+        if (one === undefined || one === null || one === "") continue;
+        params.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(one))}`);
+      }
     }
     const url = `${this.baseURL}${path}${params.length ? `?${params.join("&")}` : ""}`;
     const headers: Record<string, string> = { Accept: "application/json", "Tringify-Shop-Key": this.shopKey };
@@ -320,6 +355,85 @@ export class TringifyShopClient {
 
   getProduct(handle: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
     return this.request("GET", `/products/${encodeURIComponent(handle)}`, { query });
+  }
+
+  getProductRecommendations(handle: string, query?: RequestOptions["query"]): Promise<{ products: Array<Record<string, unknown>>; [key: string]: unknown }> {
+    return this.request("GET", `/products/${encodeURIComponent(handle)}/recommendations`, { query });
+  }
+
+  getProductReviews(handle: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", `/products/${encodeURIComponent(handle)}/reviews`, { query });
+  }
+
+  /**
+   * `GET /routes`: what a store link names. Every url the API returns (a
+   * product, a menu item, a filter or page link) is a path on the store's
+   * permalinks; route it with this instead of matching paths yourself.
+   * Answers `{ route: { type, handle?, content_type?, params?, redirect? } }`.
+   */
+  getRoute(path: string, query?: RequestOptions["query"]): Promise<{ route: StoreRoute }> {
+    return this.request("GET", "/routes", { query: { ...(query ?? {}), path } });
+  }
+
+  /** `GET /menus/{handle}`: a menu tree; each item's `url` is a store link. */
+  getMenu(handle: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", `/menus/${encodeURIComponent(handle)}`, { query });
+  }
+
+  /** `GET /collections`, `/categories`, `/brands` or `/vendors`. */
+  getList(kind: "collections" | "categories" | "brands" | "vendors", query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", `/${kind}`, { query });
+  }
+
+  /** One collection, category, brand or vendor with its products, `filters`, `sort` and `pagination`. */
+  getListing(kind: "collections" | "categories" | "brands" | "vendors", handle: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", `/${kind}/${encodeURIComponent(handle)}`, { query });
+  }
+
+  search(q: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", "/search", { query: { ...(query ?? {}), q } });
+  }
+
+  searchSuggest(q: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", "/search/suggest", { query: { ...(query ?? {}), q } });
+  }
+
+  getPages(query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", "/pages", { query });
+  }
+
+  getPage(slug: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", `/pages/${encodeURIComponent(slug)}`, { query });
+  }
+
+  getPolicies(query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", "/policies", { query });
+  }
+
+  getBlog(query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", "/blog", { query });
+  }
+
+  /** Posts; filter with `category`, `tag`, `author` or `month`. */
+  getBlogPosts(query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", "/blog/posts", { query });
+  }
+
+  getBlogPost(slug: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", `/blog/posts/${encodeURIComponent(slug)}`, { query });
+  }
+
+  getBlogCategories(query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", "/blog/categories", { query });
+  }
+
+  /** Custom content: a type's entries (`GET /content/{type}`). */
+  getContentList(type: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", `/content/${encodeURIComponent(type)}`, { query });
+  }
+
+  getContentEntry(type: string, handle: string, query?: RequestOptions["query"]): Promise<Record<string, unknown>> {
+    return this.request("GET", `/content/${encodeURIComponent(type)}/${encodeURIComponent(handle)}`, { query });
   }
 
   // ---- Cart -----------------------------------------------------------------

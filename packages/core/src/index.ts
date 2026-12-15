@@ -1,5 +1,5 @@
-export { TringifyShopClient, API_VERSION, MAX_EVENTS_PER_REQUEST } from "./client.js";
-export type { ClientOptions, RequestOptions, HandleLinkOptions, HandledLink, LinkSessionPolicy } from "./client.js";
+export { TringifyShopClient, API_VERSION, MAX_EVENTS_PER_REQUEST, parseStoreLink } from "./client.js";
+export type { ClientOptions, RequestOptions, HandleLinkOptions, HandledLink, LinkSessionPolicy, StoreRoute } from "./client.js";
 export { TringifyShopError, SESSION_REQUIRED } from "./errors.js";
 export { MemoryStorage } from "./storage.js";
 export type { SessionStorage } from "./storage.js";
